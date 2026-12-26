@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: 'Segoe UI', sans-serif; background: #f0f4f8; margin: 0; padding: 16px; text-align: center; color: #1e293b; }
+    .card { max-width: 480px; margin: auto; background: white; padding: 20px; border-radius: 16px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+    h2 { color: #0f172a; margin-bottom: 4px; font-size: 20px; }
+    .sub { color: #64748b; font-size: 13px; margin-bottom: 16px; }
+    .preview-box { width: 100%; min-height: 220px; border-radius: 12px; background: #0f172a; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 10px; }
+    #video { width: 100%; max-height: 320px; transform: scaleX(-1); }
+    #placeholderTeks { color: #94a3b8; font-size: 14px; padding: 20px; }
+    .btn { display: block; width: 100%; padding: 13px; margin: 8px 0; border: none; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer; color: white; box-sizing: border-box; }
+    .btn-primary { background: #2563eb; }
+    .btn-success { background: #16a34a; }
+    .btn-warning { background: #d97706; }
+    .btn-outline { background: #e2e8f0; color: #334155; }
+    .hidden { display: none; }
+    input[type="text"], select { width: 100%; padding: 10px; margin: 6px 0; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: bold; margin-bottom: 10px; }
+    .badge-info { background: #dbeafe; color: #1e40af; }
+    #statusBox { margin-top: 12px; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: 500; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>BAPAS KELAS I BANDUNG</h2>
+  <div class="sub">Sistem Smart Check-In Layanan Terpadu</div>
+  <div id="gpsBadge" class="badge badge-info">Mendeteksi lokasi GPS...</div>
+
+  <div class="preview-box">
+    <video id="video" autoplay muted playsinline></video>
+  </div>
+
+  <div id="statusBox" style="background:#f8fafc;">Menyiapkan sistem AI...</div>
+
+  <div id="menuUtama" class="hidden">
+    <button class="btn btn-outline" onclick="tampilkanFormDaftar()">➕ Daftar Baru (Rekam Wajah Pertama Kali)</button>
+  </div>
+
+  <div id="panelKonfirmasi" class="hidden" style="text-align:left; margin-top:12px;">
+    <hr>
+    <p><strong>Nama:</strong> <span id="lblNama"></span> (<span id="lblKategori"></span>)</p>
+    <p><strong>No HP:</strong> <span id="lblHP"></span></p>
+    <p><strong>Alamat:</strong> <span id="lblAlamat"></span></p>
+    <p><strong>Program:</strong> <span id="lblProgram"></span></p>
+    <p><strong>PK Pembimbing:</strong> <span id="lblPK"></span></p>
+    <p><strong>Status Izin Daring:</strong> <span id="lblIzin"></span></p>
+    <input type="text" id="inpKeperluan" placeholder="Isi keperluan singkat (khusus Penjamin / Penghadapan)">
+    
+    <button class="btn btn-success" id="btnLapor" onclick="kirimCheckIn('Wajib Lapor Klien')">✅ Konfirmasi Wajib Lapor</button>
+    <button class="btn btn-primary" id="btnHadap" onclick="kirimCheckIn('Penghadapan Klien')">✅ Konfirmasi Penghadapan</button>
+    <button class="btn btn-warning" id="btnJamin" onclick="kirimCheckIn('Penerimaan Penjamin')">✅ Konfirmasi Penjamin</button>
+    <button class="btn btn-outline" onclick="resetTampilan()">Batal / Foto Ulang</button>
+  </div>
+
+  <div id="panelDaftar" class="hidden" style="text-align:left; margin-top:12px;">
+    <hr>
+    <h4>Registrasi Awal + Rekam Wajah</h4>
+    <select id="regKategori">
+      <option value="Klien">Klien Pemasyarakatan</option>
+      <option value="Penjamin">Penjamin Klien</option>
+    </select>
+    <input type="text" id="regNama" placeholder="Nama Lengkap sesuai KTP *">
+    <input type="text" id="regHP" placeholder="Nomor WhatsApp / HP *">
+    <input type="text" id="regAlamat" placeholder="Alamat Lengkap (Kelurahan, Kecamatan, Kota) *">
+    <select id="regPK"><option value="">Pilih PK Pembimbing *</option></select>
+    <input type="text" id="regProgram" placeholder="Jenis Program (misal: PB - Dewasa / Ayah Klien) *">
+    <label style="font-size:13px;"><input type="checkbox" id="regSetuju"> Saya setuju data diri dan data wajah saya disimpan untuk layanan Bapas.</label>
+    <button class="btn btn-success" onclick="rekamDaftar()">📸 Rekam Wajah & Simpan Data</button>
+    <button class="btn btn-outline" onclick="resetTampilan()">Kembali</button>
+  </div>
+</div>
+
+<script>
+  // URL /exec ditanyakan sekali, lalu diingat di perangkat ini
+  let API_URL = '';
+  try { API_URL = localStorage.getItem('apiUrl') || ''; } catch (e) {}
+  if (!API_URL.endsWith('/exec')) {
+    API_URL = (prompt('Tempel URL Apps Script (berakhiran /exec):') || '').trim();
+    try { localStorage.setItem('apiUrl', API_URL); } catch (e) {}
+  }
+  const LIB = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2';
+  const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights';
+
+  const el = id => document.getElementById(id);
+  const tunggu = ms => new Promise(r => setTimeout(r, ms));
+  let kunci = '', mode = 'scan', sibuk = false, jedaSampai = 0;
+  let descriptorTerakhir = null, userLat = null, userLng = null;
+
+  async function panggil(aksi, data) {
+    const res = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ kunci, aksi, data }) });
+    const hasil = await res.json();
+    if (hasil.error) throw new Error(hasil.error);
+    return hasil.data;
+  }
+
+  function setStatus(teks, warna = '#f8fafc') {
+    el('statusBox').innerText = teks;
+    el('statusBox').style.background = warna;
+  }
+
+  function tampil(panel) {
+    ['menuUtama', 'panelKonfirmasi', 'panelDaftar'].forEach(id => el(id).classList.toggle('hidden', id !== panel));
+  }
+
+  async function muatInfo() {
+    const info = await panggil('getInfoAwal');
+    el('regPK').length = 1;
+    info.daftarPK.forEach(n => el('regPK').add(new Option(n, n)));
+  }
+
+  async function deteksiWajah() {
+    return faceapi.detectSingleFace(el('video'), new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
+  }
+
+  window.onload = async () => {
+    navigator.geolocation.watchPosition(pos => {
+      userLat = pos.coords.latitude;
+      userLng = pos.coords.longitude;
+      el('gpsBadge').innerText = 'GPS Aktif';
+    }, () => el('gpsBadge').innerText = 'GPS Belum Aktif (Izinkan Lokasi)');
+
+    try {
+      kunci = prompt('Masukkan kata sandi perangkat:') || '';
+      setStatus('Menyiapkan kamera dan AI...', '#dbeafe');
+      await new Promise((ok, gagal) => {
+        const s = document.createElement('script');
+        s.src = LIB + '/dist/face-api.min.js';
+        s.onload = ok;
+        s.onerror = () => gagal(new Error('Library wajah gagal diunduh'));
+        document.head.appendChild(s);
+      });
+      await Promise.all(['tinyFaceDetector', 'faceLandmark68Net', 'faceRecognitionNet']
+        .map(n => faceapi.nets[n].loadFromUri(MODEL_URL)));
+      await muatInfo();
+      el('video').srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
+      await el('video').play();
+      resetTampilan();
+      putaranScan();
+    } catch (err) {
+      setStatus('Gagal: ' + err.message + '. Muat ulang halaman.', '#fee2e2');
+    }
+  };
+
+  // Memindai terus-menerus, tanpa tombol
+  async function putaranScan() {
+    while (true) {
+      await tunggu(600);
+      if (mode !== 'scan' || sibuk || Date.now() < jedaSampai) continue;
+      try {
+        const d = await deteksiWajah();
+        if (!d || mode !== 'scan') continue;
+        descriptorTerakhir = Array.from(d.descriptor);
+        setStatus('Mengenali wajah...', '#dbeafe');
+        const u = await panggil('cocokkanWajah', descriptorTerakhir);
+        if (mode !== 'scan') continue;
+        if (!u) {
+          setStatus('Wajah belum terdaftar. Ketuk Daftar Baru.', '#fef3c7');
+          jedaSampai = Date.now() + 3000;
+          continue;
+        }
+        const isi = { lblNama: u.nama, lblKategori: u.kategori, lblHP: u.hp, lblAlamat: u.alamat,
+          lblProgram: u.infoProgram, lblPK: u.pkAsli,
+          lblIzin: u.izinDaring === 'YA' ? 'Diizinkan Lapor Online' : 'Wajib di Kantor (SOP)' };
+        Object.keys(isi).forEach(id => el(id).innerText = isi[id]);
+        const penjamin = u.kategori === 'Penjamin';
+        el('btnLapor').classList.toggle('hidden', penjamin);
+        el('btnHadap').classList.toggle('hidden', penjamin);
+        el('btnJamin').classList.toggle('hidden', !penjamin);
+        mode = 'konfirmasi';
+        tampil('panelKonfirmasi');
+        setStatus('Wajah dikenali: ' + u.nama, '#dcfce7');
+      } catch (err) {
+        setStatus('Terjadi kesalahan: ' + err.message, '#fee2e2');
+        jedaSampai = Date.now() + 5000;
+      }
+    }
+  }
+
+  async function rekamDaftar() {
+    const kolom = ['regKategori', 'regNama', 'regHP', 'regAlamat', 'regPK', 'regProgram'];
+    if (kolom.some(id => !el(id).value.trim())) return alert('Harap lengkapi semua kolom.');
+    if (!el('regSetuju').checked) return alert('Centang persetujuan penyimpanan data terlebih dahulu.');
+    if (sibuk) return;
+    sibuk = true;
+    try {
+      setStatus('Merekam wajah, lihat ke kamera...', '#dbeafe');
+      const d = await deteksiWajah();
+      if (!d) return setStatus('Wajah tidak terlihat. Coba lagi di tempat terang.', '#fee2e2');
+      const res = await panggil('daftarPengunjungBaru', {
+        kategori: el('regKategori').value, nama: el('regNama').value, hp: el('regHP').value,
+        alamat: el('regAlamat').value, pkAsli: el('regPK').value, infoProgram: el('regProgram').value,
+        descriptor: Array.from(d.descriptor)
+      });
+      if (res.status !== 'sukses') return setStatus(res.pesan, '#fee2e2');
+      ['regNama', 'regHP', 'regAlamat', 'regPK', 'regProgram'].forEach(id => el(id).value = '');
+      el('regSetuju').checked = false;
+      resetTampilan();
+    } catch (err) {
+      setStatus('Gagal menyimpan: ' + err.message, '#fee2e2');
+    } finally {
+      sibuk = false;
+    }
+  }
+
+  async function kirimCheckIn(jenisLayanan) {
+    if (userLat === null) return alert('Lokasi GPS belum terbaca.');
+    if (sibuk) return;
+    sibuk = true;
+    try {
+      setStatus('Mengirim ke antrean...', '#dbeafe');
+      const res = await panggil('prosesCheckIn', { descriptor: descriptorTerakhir, jenisLayanan,
+        keperluan: el('inpKeperluan').value, lat: userLat, lng: userLng });
+      if (res.status !== 'sukses') return setStatus(res.pesan, '#fee2e2');
+      resetTampilan();
+      setStatus(res.pesan, '#dcfce7');
+      jedaSampai = Date.now() + 6000;
+    } catch (err) {
+      setStatus('Gagal mengirim. Cek spreadsheet sebelum mengulang. ' + err.message, '#fee2e2');
+    } finally {
+      sibuk = false;
+    }
+  }
+
+  function tampilkanFormDaftar() {
+    mode = 'daftar';
+    tampil('panelDaftar');
+    setStatus('Isi biodata, lalu lihat ke kamera dan ketuk tombol rekam.', '#dbeafe');
+  }
+
+  function resetTampilan() {
+    mode = 'scan';
+    jedaSampai = Date.now() + 3000;
+    el('inpKeperluan').value = '';
+    tampil('menuUtama');
+    setStatus('Arahkan wajah ke kamera.');
+  }
+</script>
+
+</body>
+</html>
