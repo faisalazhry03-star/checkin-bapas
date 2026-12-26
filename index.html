@@ -34,6 +34,12 @@
     <video id="video" autoplay muted playsinline></video>
   </div>
 
+  <div id="panelMasuk">
+    <input type="text" id="inpUrl" placeholder="Tempel URL Apps Script (/exec)" autocapitalize="none" autocorrect="off" spellcheck="false">
+    <input type="text" id="inpKunci" placeholder="Kata sandi (isi KUNCI)" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off">
+    <button class="btn btn-primary" id="btnMasuk" onclick="mulai()">Masuk</button>
+  </div>
+
   <div id="statusBox" style="background:#f8fafc;">Menyiapkan sistem AI...</div>
 
   <div id="menuUtama" class="hidden">
@@ -75,13 +81,7 @@
 </div>
 
 <script>
-  // URL /exec ditanyakan sekali, lalu diingat di perangkat ini
   let API_URL = '';
-  try { API_URL = localStorage.getItem('apiUrl') || ''; } catch (e) {}
-  if (!API_URL.endsWith('/exec')) {
-    API_URL = (prompt('Tempel URL Apps Script (berakhiran /exec):') || '').trim();
-    try { localStorage.setItem('apiUrl', API_URL); } catch (e) {}
-  }
   const LIB = 'https://cdn.jsdelivr.net/npm/face-api.js@0.22.2';
   const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@0.22.2/weights';
 
@@ -116,7 +116,17 @@
     return faceapi.detectSingleFace(el('video'), new faceapi.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptor();
   }
 
-  window.onload = async () => {
+  window.onload = () => {
+    try { el('inpUrl').value = localStorage.getItem('apiUrl') || ''; } catch (e) {}
+    setStatus('Isi URL dan kata sandi, lalu ketuk Masuk.');
+  };
+
+  async function mulai() {
+    API_URL = el('inpUrl').value.trim();
+    kunci = el('inpKunci').value.trim();
+    if (!API_URL.startsWith('https://script.google.com/') || !API_URL.endsWith('/exec')) return setStatus('URL harus diawali https://script.google.com/ dan berakhiran /exec', '#fee2e2');
+    if (!kunci) return setStatus('Kata sandi belum diisi.', '#fee2e2');
+    el('btnMasuk').disabled = true;
     navigator.geolocation.watchPosition(pos => {
       userLat = pos.coords.latitude;
       userLng = pos.coords.longitude;
@@ -124,7 +134,6 @@
     }, () => el('gpsBadge').innerText = 'GPS Belum Aktif (Izinkan Lokasi)');
 
     try {
-      kunci = prompt('Masukkan kata sandi perangkat:') || '';
       setStatus('Menyiapkan kamera dan AI...', '#dbeafe');
       await new Promise((ok, gagal) => {
         const s = document.createElement('script');
@@ -136,14 +145,17 @@
       await Promise.all(['tinyFaceDetector', 'faceLandmark68Net', 'faceRecognitionNet']
         .map(n => faceapi.nets[n].loadFromUri(MODEL_URL)));
       await muatInfo();
+      try { localStorage.setItem('apiUrl', API_URL); } catch (e) {}
+      el('panelMasuk').classList.add('hidden');
       el('video').srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } });
       await el('video').play();
       resetTampilan();
       putaranScan();
     } catch (err) {
-      setStatus('Gagal: ' + err.message + '. Muat ulang halaman.', '#fee2e2');
+      el('btnMasuk').disabled = false;
+      setStatus('Gagal: ' + err.message, '#fee2e2');
     }
-  };
+  }
 
   // Memindai terus-menerus, tanpa tombol
   async function putaranScan() {
